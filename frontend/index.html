@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white font-sans flex h-screen">
+
+    <div class="w-1/4 bg-gray-800 p-4 flex flex-col">
+        <button id="new-chat-button" class="w-full mb-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+            + New Chat
+        </button>
+        <h2 class="text-lg font-semibold mb-2 text-gray-400">History</h2>
+        <div id="conversation-list" class="flex-1 overflow-y-auto">
+            </div>
+        <button id="logout-button" class="w-full mt-4 bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+            Logout
+        </button>
+    </div>
+
+    <div class="w-3/4 flex flex-col h-screen bg-gray-900">
+        <div class="p-4 border-b border-gray-700 text-center">
+            <h1 class="text-2xl font-bold">Gemini Chatbot</h1>
+        </div>
+        
+        <div id="chat-box" class="flex-1 p-6 overflow-y-auto">
+             <p class="text-center text-gray-500">Select a conversation or start a new one.</p>
+        </div>
+
+        <div id="typing-indicator" class="p-4 hidden">
+            <p class="text-gray-400 text-sm italic">Gemini is typing...</p>
+        </div>
+
+        <div class="p-4 border-t border-gray-700">
+            <form id="chat-form" class="flex items-center">
+                <input type="text" id="user-input" class="flex-1 bg-gray-700 rounded-full py-3 px-5 focus:outline-none" placeholder="Type your message..." disabled>
+                <button type="submit" class="ml-4 bg-indigo-600 text-white rounded-full p-3 hover:bg-indigo-700 focus:outline-none" disabled>
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+      // --- ELEMENT SELECTORS ---
+      const conversationList = document.getElementById('conversation-list');
+      const newChatButton = document.getElementById('new-chat-button');
+      const logoutButton = document.getElementById('logout-button');
+      const chatBox = document.getElementById('chat-box');
+      const chatForm = document.getElementById('chat-form');
+      const userInput = document.getElementById('user-input');
+      const chatButton = chatForm.querySelector('button');
+      const typingIndicator = document.getElementById('typing-indicator');
+  
+      // --- STATE MANAGEMENT ---
+      const token = localStorage.getItem('chatbot_token');
+      let currentConversationId = null;
+  
+      // --- API HELPERS ---
+      async function apiFetch(endpoint, options = {}) {
+          const defaultOptions = {
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${token}`
+              }
+          };
+          const response = await fetch(`http://127.0.0.1:8000${endpoint}`, { ...defaultOptions, ...options });
+          if (response.status === 401) {
+              logout();
+          }
+          return response;
+      }
+  
+      // --- CORE FUNCTIONS ---
+      function logout() {
+          localStorage.removeItem('chatbot_token');
+          window.location.href = 'login.html';
+      }
+      
+      async function loadConversations() {
+          const response = await apiFetch('/conversations');
+          if (response.ok) {
+              const conversations = await response.json();
+              conversationList.innerHTML = '';
+              conversations.forEach(conv => {
+                  const convElement = document.createElement('div');
+                  convElement.className = 'flex justify-between items-center p-2 my-1 rounded-lg hover:bg-gray-700 cursor-pointer transition-colors';
+                  convElement.dataset.id = conv.id;
+                  
+                  const titleElement = document.createElement('span');
+                  titleElement.className = 'truncate';
+                  titleElement.textContent = conv.title;
+                  convElement.appendChild(titleElement);
+                  
+                  const deleteBtn = document.createElement('button');
+                  deleteBtn.innerHTML = '&#128465;'; // Trash can icon
+                  deleteBtn.className = 'text-gray-500 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity';
+                  deleteBtn.onclick = (e) => {
+                      e.stopPropagation();
+                      deleteConversation(conv.id);
+                  };
+  
+                  const wrapper = document.createElement('div');
+                  wrapper.className = "group flex justify-between items-center w-full";
+                  wrapper.appendChild(titleElement);
+                  wrapper.appendChild(deleteBtn);
+                  convElement.appendChild(wrapper);
+  
+                  convElement.onclick = () => loadConversationHistory(conv.id);
+                  conversationList.appendChild(convElement);
+              });
+          }
+      }
+  
+      async function loadConversationHistory(convId) {
+          currentConversationId = convId;
+          const response = await apiFetch(`/conversations/${convId}`);
+          if (response.ok) {
+              const history = await response.json();
+              chatBox.innerHTML = '';
+              history.messages.forEach(msg => addMessageToChatbox(msg.content, msg.role));
+              enableChatInput();
+              document.querySelectorAll('#conversation-list > div').forEach(div => {
+                  div.classList.toggle('bg-gray-700', div.dataset.id == convId);
+              });
+          }
+      }
+  
+      async function deleteConversation(convId) {
+          if (!confirm('Are you sure you want to delete this conversation?')) return;
+          const response = await apiFetch(`/conversations/${convId}`, { method: 'DELETE' });
+          if (response.ok) {
+              if (currentConversationId === convId) {
+                  startNewChat();
+              }
+              loadConversations();
+          }
+      }
+      
+      function addMessageToChatbox(message, sender, messageId = null) {
+          const messageElement = document.createElement('div');
+          if (messageId) messageElement.id = messageId;
+          messageElement.classList.add('flex', 'mb-4');
+          const contentElement = document.createElement('div');
+          contentElement.classList.add('rounded-lg', 'p-3', 'max-w-xl');
+  
+          if (sender === 'user') {
+              messageElement.classList.add('justify-end');
+              contentElement.classList.add('bg-gray-700');
+          } else {
+              messageElement.classList.add('justify-start');
+              contentElement.classList.add('bg-indigo-600');
+          }
+          const textElement = document.createElement('p');
+          textElement.classList.add('text-sm');
+          textElement.textContent = message;
+  
+          contentElement.appendChild(textElement);
+          messageElement.appendChild(contentElement);
+          chatBox.appendChild(messageElement);
+          chatBox.scrollTop = chatBox.scrollHeight;
+          return messageElement;
+      }
+  
+      function startNewChat() {
+          currentConversationId = null;
+          chatBox.innerHTML = '<p class="text-center text-gray-500">Send a message to start a new conversation.</p>';
+          enableChatInput();
+           document.querySelectorAll('#conversation-list > div').forEach(div => {
+              div.classList.remove('bg-gray-700');
+          });
+      }
+      
+      function enableChatInput(isStreaming = false) {
+          userInput.disabled = isStreaming;
+          chatButton.disabled = isStreaming;
+          userInput.placeholder = isStreaming ? "Waiting for response..." : "Type your message...";
+      }
+  
+      // --- EVENT LISTENERS SETUP ---
+      logoutButton.addEventListener('click', logout);
+      newChatButton.addEventListener('click', startNewChat);
+  
+    chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const userMessage = userInput.value.trim();
+    if (userMessage === '') return;
+
+    addMessageToChatbox(userMessage, 'user');
+    userInput.value = '';
+    typingIndicator.classList.remove('hidden');
+    enableChatInput(true); // Disable input while streaming
+
+    try {
+        const response = await apiFetch('/chat', {
+            method: 'POST',
+            body: JSON.stringify({
+                message: userMessage,
+                conversation_id: currentConversationId
+            })
+        });
+
+        if (!response.ok) throw new Error('Network response was not ok');
+
+        // --- STREAMING RESPONSE HANDLING ---
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let streaming = true;
+        let fullResponse = "";
+
+        // Create an empty message bubble for the bot
+        const botMessageId = `bot-msg-${Date.now()}`;
+        let botMessageElement = addMessageToChatbox("", 'model', botMessageId);
+        // The addMessageToChatbox function creates a div with a specific structure.
+        // We need to find the element inside where the text should go.
+        // Assuming addMessageToChatbox creates a div with a <p> tag inside for the text.
+        let contentElement = botMessageElement.querySelector('p');
+        if (!contentElement) { // As a fallback, just use the main element.
+            contentElement = botMessageElement;
+        }
+
+        // THIS IS THE MISSING PART
+        while (streaming) {
+            const { value, done } = await reader.read();
+            if (done) {
+                streaming = false;
+                break;
+            }
+            const chunk = decoder.decode(value);
+
+            if (chunk.includes("__END_OF_STREAM__")) {
+                const parts = chunk.split("__END_OF_STREAM__");
+                fullResponse += parts[0];
+                contentElement.textContent = fullResponse; // Final update
+
+                const newConvId = parseInt(parts[1], 10);
+                if (!currentConversationId && newConvId) {
+                    currentConversationId = newConvId;
+                    await loadConversations();
+                }
+                streaming = false;
+            } else if (chunk.includes("__ERROR_OF_STREAM__")) {
+                contentElement.textContent = "Sorry, an error occurred.";
+                streaming = false;
+            } else {
+                fullResponse += chunk;
+                contentElement.textContent = fullResponse; // Update in real-time
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+        }
+
+    } catch (error) {
+        console.error('Error:', error);
+        addMessageToChatbox('Sorry, something went wrong. Please try again.', 'bot');
+    } finally {
+        typingIndicator.classList.add('hidden');
+        enableChatInput(false); // Re-enable input
+    }
+});
+      
+      // --- INITIALIZATION ---
+      window.addEventListener('load', () => {
+          if (!token) {
+              logout();
+              return;
+          }
+          loadConversations();
+      });
+      
+  </script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white flex items-center justify-center h-screen font-sans">
+    <div class="w-full max-w-md bg-gray-800 p-8 rounded-lg shadow-xl">
+        <h2 class="text-3xl font-bold text-center mb-6">Log In</h2>
+        <form id="login-form">
+            <div class="mb-4">
+                <label for="username" class="block mb-2 text-sm font-bold text-gray-400">Username</label>
+                <input type="text" id="username" name="username" class="w-full px-3 py-2 bg-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+            </div>
+            <div class="mb-6">
+                <label for="password" class="block mb-2 text-sm font-bold text-gray-400">Password</label>
+                <input type="password" id="password" name="password" class="w-full px-3 py-2 bg-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+            </div>
+            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200">Log In</button>
+        </form>
+        <p class="text-center text-sm mt-6">
+            Don't have an account? <a href="signup.html" class="text-indigo-400 hover:underline">Sign Up</a>
+        </p>
+        <p id="message" class="text-center text-red-400 mt-4 h-4"></p>
+    </div>
+
+    <script>
+        const form = document.getElementById('login-form');
+        const messageEl = document.getElementById('message');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            messageEl.textContent = ''; // Clear previous messages
+
+            const formData = new FormData();
+            formData.append('username', document.getElementById('username').value);
+            formData.append('password', document.getElementById('password').value);
+
+            try {
+                const response = await fetch('http://127.0.0.1:8000/token', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    // Store the token in the browser's local storage
+                    localStorage.setItem('chatbot_token', data.access_token);
+                    // Redirect to the main chat page
+                    window.location.href = 'index.html';
+                } else {
+                    messageEl.textContent = 'Error: Incorrect username or password.';
+                }
+            } catch (error) {
+                 messageEl.textContent = 'A network error occurred. Please try again.';
+            }
+        });
+    </script>
+</body>
+</html>
