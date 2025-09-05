@@ -194,7 +194,7 @@
     enableChatInput(true); // Disable input while streaming
 
     try {
-        const response = await apiFetch('/chat', {
+        const response = await apiFetch(`https://gemini-chatbot-gv1z.onrender.com${chat}`, {
             method: 'POST',
             body: JSON.stringify({
                 message: userMessage,
